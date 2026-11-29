@@ -1,0 +1,69 @@
+<?php
+
+use App\Http\Controllers\Api\AppReleaseController;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\FileController;
+use App\Http\Controllers\Api\V1\FolderController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/app/version', [AppReleaseController::class, 'version']);
+
+Route::prefix('v1')->group(function () {
+    Route::get('/app/version', [AppReleaseController::class, 'version']);
+
+    Route::get('/health', function () {
+        return response()->json([
+            'success' => true,
+            'message' => 'CloudVault API v1 is operational.',
+            'data' => [
+                'version' => '1.1.0',
+                'timestamp' => now()->toIso8601String(),
+            ],
+        ]);
+    });
+
+    // Public Auth & OTP Endpoints
+    Route::prefix('auth')->group(function () {
+        Route::post('/register', [AuthController::class, 'register']);
+        Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
+        Route::post('/resend-pin', [AuthController::class, 'resendVerificationPin']);
+        Route::post('/login', [AuthController::class, 'login']);
+        Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+        Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+    });
+
+    // Protected Endpoints (Requires Bearer Token)
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/auth/me', [AuthController::class, 'me']);
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+        // Folder Management
+        Route::get('/folders', [FolderController::class, 'index']);
+        Route::post('/folders', [FolderController::class, 'store']);
+        Route::patch('/folders/{uuid}', [FolderController::class, 'update']);
+        Route::delete('/folders/{uuid}', [FolderController::class, 'destroy']);
+        Route::post('/folders/{uuid}/restore', [FolderController::class, 'restore']);
+        Route::delete('/folders/{uuid}/force', [FolderController::class, 'forceDestroy']);
+
+        // File Management, Bulk Actions, Thumbnails, Stream Preview & Download
+        Route::get('/files', [FileController::class, 'index']);
+        Route::post('/files/upload', [FileController::class, 'upload']);
+        Route::post('/files/bulk-trash', [FileController::class, 'bulkTrash']);
+        Route::post('/files/bulk-delete', [FileController::class, 'bulkForceDelete']);
+        Route::get('/files/{uuid}/thumbnail', [FileController::class, 'thumbnail']);
+        Route::get('/files/{uuid}/preview', [FileController::class, 'preview']);
+        Route::get('/files/{uuid}/download', [FileController::class, 'download']);
+        Route::patch('/files/{uuid}', [FileController::class, 'update']);
+        Route::post('/files/{uuid}/favorite', [FileController::class, 'toggleFavorite']);
+        Route::delete('/files/{uuid}', [FileController::class, 'destroy']);
+        Route::post('/files/{uuid}/restore', [FileController::class, 'restore']);
+        Route::delete('/files/{uuid}/force', [FileController::class, 'forceDestroy']);
+
+        // Trash Bin (All Trashed Folders + Files)
+        Route::get('/trash', [FileController::class, 'trash']);
+
+        // Storage Summary & Empty Trash
+        Route::get('/storage/summary', [FileController::class, 'storageSummary']);
+        Route::delete('/trash/empty', [FileController::class, 'emptyTrash']);
+    });
+});

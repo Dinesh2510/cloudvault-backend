@@ -63,3 +63,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/app-update', [AppReleaseController::class, 'update'])->name('app-update.update');
     });
 });
+Route::get("/s/{token}", function (string $token) {
+    return view("shared-link", ["token" => $token]);
+});
+
+Route::get("/s/{token}", [\App\Http\Controllers\Api\SharedLinkController::class, "openPage"]);
+Route::post("/s/{token}/download", [\App\Http\Controllers\Api\SharedLinkController::class, "downloadPublic"]);

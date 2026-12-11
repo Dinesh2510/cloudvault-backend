@@ -1,12 +1,21 @@
 <?php
 
 use App\Http\Controllers\Api\AppReleaseController;
+use App\Http\Controllers\Api\SharedLinkController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FileController;
 use App\Http\Controllers\Api\V1\FolderController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/app/version', [AppReleaseController::class, 'version']);
+
+// Public Share Link Endpoints
+Route::get('/s/{token}', [SharedLinkController::class, 'showPublic']);
+Route::post('/s/{token}/download', [SharedLinkController::class, 'downloadPublic']);
+
+Route::get("/s/{token}", function (string $token) {
+    return view("shared-link", ["token" => $token]);
+});
 
 Route::prefix('v1')->group(function () {
     Route::get('/app/version', [AppReleaseController::class, 'version']);
@@ -59,11 +68,29 @@ Route::prefix('v1')->group(function () {
         Route::post('/files/{uuid}/restore', [FileController::class, 'restore']);
         Route::delete('/files/{uuid}/force', [FileController::class, 'forceDestroy']);
 
+        // Secured File Share Links
+        Route::get('/files/{uuid}/share', [SharedLinkController::class, 'showActive']);
+        Route::post('/files/{uuid}/share', [SharedLinkController::class, 'store']);
+        Route::delete('/files/{uuid}/share', [SharedLinkController::class, 'revoke']);
+
         // Trash Bin (All Trashed Folders + Files)
         Route::get('/trash', [FileController::class, 'trash']);
 
         // Storage Summary & Empty Trash
         Route::get('/storage/summary', [FileController::class, 'storageSummary']);
         Route::delete('/trash/empty', [FileController::class, 'emptyTrash']);
+        
+        Route::get('/shared-links', [SharedLinkController::class, 'index']);
+Route::delete('/shared-links/{id}', [SharedLinkController::class, 'destroy']);
     });
+});
+
+use App\Http\Controllers\Api\V1\VaultController;
+
+Route::middleware('auth:sanctum')->prefix('v1/vault')->group(function () {
+    Route::post('/setup', [VaultController::class, 'setup']);
+    Route::post('/unlock', [VaultController::class, 'unlock']);
+    Route::post('/lock', [VaultController::class, 'lock']);
+    Route::get('/contents', [VaultController::class, 'contents']);
+    Route::post('/folders', [VaultController::class, 'createFolder']);
 });

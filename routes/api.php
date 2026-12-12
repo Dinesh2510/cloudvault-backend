@@ -85,12 +85,4 @@ Route::delete('/shared-links/{id}', [SharedLinkController::class, 'destroy']);
     });
 });
 
-use App\Http\Controllers\Api\V1\VaultController;
 
-Route::middleware('auth:sanctum')->prefix('v1/vault')->group(function () {
-    Route::post('/setup', [VaultController::class, 'setup']);
-    Route::post('/unlock', [VaultController::class, 'unlock']);
-    Route::post('/lock', [VaultController::class, 'lock']);
-    Route::get('/contents', [VaultController::class, 'contents']);
-    Route::post('/folders', [VaultController::class, 'createFolder']);
-});

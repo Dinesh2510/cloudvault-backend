@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\SharedLinkController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FileController;
 use App\Http\Controllers\Api\V1\FolderController;
+use App\Http\Controllers\Api\V1\VaultAuthController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/app/version', [AppReleaseController::class, 'version']);
@@ -79,10 +80,17 @@ Route::prefix('v1')->group(function () {
         // Storage Summary & Empty Trash
         Route::get('/storage/summary', [FileController::class, 'storageSummary']);
         Route::delete('/trash/empty', [FileController::class, 'emptyTrash']);
-        
+
         Route::get('/shared-links', [SharedLinkController::class, 'index']);
-Route::delete('/shared-links/{id}', [SharedLinkController::class, 'destroy']);
+        Route::delete('/shared-links/{id}', [SharedLinkController::class, 'destroy']);
+
+        // Personal Vault Auth (Phase 1)
+        Route::prefix('vault')->group(function () {
+            Route::get('/status', [VaultAuthController::class, 'status']);
+            Route::post('/setup-pin', [VaultAuthController::class, 'setupPin']);
+            Route::post('/unlock', [VaultAuthController::class, 'unlock']);
+            Route::post('/lock', [VaultAuthController::class, 'lock']);
+            Route::post('/change-pin', [VaultAuthController::class, 'changePin']);
+        });
     });
 });
-
-

@@ -11,9 +11,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withMiddleware(function (Middleware $middleware) {
-        $middleware->alias([
+    ->withMiddleware(function (Middleware $middleware) {$middleware->alias([
             'admin.auth' => \App\Http\Middleware\RedirectIfNotAdmin::class,
+            'vault.unlocked' => \App\Http\Middleware\EnsureVaultUnlocked::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

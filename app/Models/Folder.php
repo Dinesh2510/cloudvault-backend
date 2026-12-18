@@ -16,16 +16,23 @@ class Folder extends Model
         'uuid',
         'user_id',
         'parent_folder_id',
+        'is_vault',
         'name',
     ];
 
     protected $hidden = ['id', 'user_id', 'parent_folder_id'];
 
+    protected function casts(): array
+    {
+        return [
+            'is_vault' => 'boolean',
+        ];
+    }
+
     protected static function booted(): void
     {
         static::creating(function (Folder $folder) {
-            if (empty($folder->uuid)) {
-                $folder->uuid = (string) Str::uuid();
+            if (empty($folder->uuid)) {$folder->uuid = (string) Str::uuid();
             }
         });
     }
@@ -56,6 +63,7 @@ class Folder extends Model
             'id' => $this->uuid,
             'name' => $this->name,
             'parent_id' => $this->parent?->uuid,
+            'is_vault' => (bool) $this->is_vault,
             'deleted_at' => $this->deleted_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

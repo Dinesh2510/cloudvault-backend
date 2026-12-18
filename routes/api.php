@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FileController;
 use App\Http\Controllers\Api\V1\FolderController;
 use App\Http\Controllers\Api\V1\VaultAuthController;
+use App\Http\Controllers\Api\V1\VaultFileController;
+use App\Http\Controllers\Api\V1\VaultFolderController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/app/version', [AppReleaseController::class, 'version']);
@@ -84,13 +86,33 @@ Route::prefix('v1')->group(function () {
         Route::get('/shared-links', [SharedLinkController::class, 'index']);
         Route::delete('/shared-links/{id}', [SharedLinkController::class, 'destroy']);
 
-        // Personal Vault Auth (Phase 1)
+        // Personal Vault (Phase 1 Auth + Phase 2 Protected Data)
         Route::prefix('vault')->group(function () {
             Route::get('/status', [VaultAuthController::class, 'status']);
             Route::post('/setup-pin', [VaultAuthController::class, 'setupPin']);
             Route::post('/unlock', [VaultAuthController::class, 'unlock']);
             Route::post('/lock', [VaultAuthController::class, 'lock']);
             Route::post('/change-pin', [VaultAuthController::class, 'changePin']);
+
+            Route::middleware('vault.unlocked')->group(function () {
+                // Vault Folders
+                Route::get('/folders', [VaultFolderController::class, 'index']);
+                Route::post('/folders', [VaultFolderController::class, 'store']);
+                Route::patch('/folders/{uuid}', [VaultFolderController::class, 'update']);
+                Route::delete('/folders/{uuid}', [VaultFolderController::class, 'destroy']);
+
+                // Vault Files
+                Route::get('/files', [VaultFileController::class, 'index']);
+                Route::post('/files/upload', [VaultFileController::class, 'upload']);
+                Route::post('/files/move-in', [VaultFileController::class, 'moveToVault']);
+                Route::post('/files/move-out', [VaultFileController::class, 'moveOutOfVault']);
+                Route::post('/files/bulk-delete', [VaultFileController::class, 'bulkDelete']);
+                Route::get('/files/{uuid}/thumbnail', [VaultFileController::class, 'thumbnail']);
+                Route::get('/files/{uuid}/preview', [VaultFileController::class, 'preview']);
+                Route::get('/files/{uuid}/download', [VaultFileController::class, 'download']);
+                Route::patch('/files/{uuid}', [VaultFileController::class, 'update']);
+                Route::delete('/files/{uuid}', [VaultFileController::class, 'destroy']);
+            });
         });
     });
 });

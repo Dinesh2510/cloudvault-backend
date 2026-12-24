@@ -16,6 +16,7 @@ class File extends Model
         'uuid',
         'user_id',
         'folder_id',
+        'is_vault',
         'original_name',
         'storage_key',
         'thumbnail_key',
@@ -31,14 +32,14 @@ class File extends Model
     {
         return [
             'size_bytes' => 'integer',
+            'is_vault' => 'boolean',
         ];
     }
 
     protected static function booted(): void
     {
         static::creating(function (File $file) {
-            if (empty($file->uuid)) {
-                $file->uuid = (string) Str::uuid();
+            if (empty($file->uuid)) {$file->uuid = (string) Str::uuid();
             }
         });
     }
@@ -74,35 +75,37 @@ class File extends Model
 
     public function formatBytes(): string
     {
-        $bytes = max(0, $this->size_bytes);
-        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
-        $pow = $bytes > 0 ? floor(log($bytes, 1024)) : 0;
+        $bytes = max(0,$this->size_bytes);
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];$pow = $bytes > 0 ? floor(log($bytes, 1024)) : 0;
         $pow = min($pow, count($units) - 1);
 
-        return round($bytes / (1024 ** $pow), 2) . ' ' . $units[$pow];
+        return round($bytes / (1024 **$pow), 2) . ' ' . $units[$pow];
     }
 
     public function toApiArray(bool $isFavorite = false): array
     {
         $baseUrl = rtrim(config('app.url'), '/');
-        $category = $this->detectCategory();
+        $category =$this->detectCategory();
+        $isVault = (bool)$this->is_vault;
+        $pathPrefix =$isVault ? '/api/v1/vault/files' : '/api/v1/files';
 
         return [
             'id' => $this->uuid,
             'name' => $this->original_name,
             'folder_id' => $this->folder?->uuid,
-            'folder_name' => $this->folder?->name ?? 'My CloudVault',
+            'folder_name' => $this->folder?->name ?? ($isVault ? 'Personal Vault' : 'My CloudVault'),
+            'is_vault' => $isVault,
             'mime_type' => $this->mime_type,
             'extension' => $this->extension,
             'category' => $category,
             'size_bytes' => $this->size_bytes,
             'size_formatted' => $this->formatBytes(),
-            'is_favorite' => $isFavorite,
+            'is_favorite' => $isVault ? false : $isFavorite,
             'thumbnail_url' => in_array($category, ['image', 'video'], true)
-                ? "{$baseUrl}/api/v1/files/{$this->uuid}/thumbnail"
+                ? "{$baseUrl}{$pathPrefix}/{$this->uuid}/thumbnail"
                 : null,
-            'preview_url' => "{$baseUrl}/api/v1/files/{$this->uuid}/preview",
-            'download_url' => "{$baseUrl}/api/v1/files/{$this->uuid}/download",
+            'preview_url' => "{$baseUrl}{$pathPrefix}/{$this->uuid}/preview",
+            'download_url' => "{$baseUrl}{$pathPrefix}/{$this->uuid}/download",
             'deleted_at' => $this->deleted_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

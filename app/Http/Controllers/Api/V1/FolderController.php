@@ -27,9 +27,6 @@ class FolderController extends Controller
         ]);
     }
 
-    /**
-     * List folders & files inside Root (no parent_id) or inside a specific folder UUID
-     */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -39,6 +36,7 @@ class FolderController extends Controller
 
         if ($parentUuid) {
             $currentFolder = Folder::where('user_id', $user->id)
+                ->where('is_vault', false)
                 ->where('uuid', $parentUuid)
                 ->first();
 
@@ -60,6 +58,7 @@ class FolderController extends Controller
 
         $folders = Folder::with('parent')
             ->where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('parent_folder_id', $parentId)
             ->orderBy('name')
             ->get()
@@ -69,6 +68,7 @@ class FolderController extends Controller
 
         $files = $user->files()
             ->with('folder')
+            ->where('is_vault', false)
             ->where('folder_id', $parentId)
             ->orderBy('original_name')
             ->get()
@@ -82,9 +82,6 @@ class FolderController extends Controller
         ]);
     }
 
-    /**
-     * Create a new folder in Root or inside a parent folder
-     */
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -97,6 +94,7 @@ class FolderController extends Controller
 
         if (!empty($validated['parent_id'])) {
             $parentFolder = Folder::where('user_id', $user->id)
+                ->where('is_vault', false)
                 ->where('uuid', $validated['parent_id'])
                 ->first();
 
@@ -106,6 +104,7 @@ class FolderController extends Controller
         }
 
         $exists = Folder::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('parent_folder_id', $parentFolder?->id)
             ->where('name', trim($validated['name']))
             ->exists();
@@ -117,6 +116,7 @@ class FolderController extends Controller
         $folder = Folder::create([
             'user_id' => $user->id,
             'parent_folder_id' => $parentFolder?->id,
+            'is_vault' => false,
             'name' => trim($validated['name']),
         ]);
 
@@ -128,9 +128,6 @@ class FolderController extends Controller
         ], 'Folder created successfully.', 201);
     }
 
-    /**
-     * Rename or Move a folder
-     */
     public function update(Request $request, string $uuid): JsonResponse
     {
         $validated = $request->validate([
@@ -140,6 +137,7 @@ class FolderController extends Controller
 
         $user = $request->user();
         $folder = Folder::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -154,6 +152,7 @@ class FolderController extends Controller
                 $newParentId = null;
             } else {
                 $targetParent = Folder::where('user_id', $user->id)
+                    ->where('is_vault', false)
                     ->where('uuid', $validated['parent_id'])
                     ->first();
 
@@ -176,6 +175,7 @@ class FolderController extends Controller
         $newName = isset($validated['name']) ? trim($validated['name']) : $folder->name;
 
         $duplicate = Folder::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('parent_folder_id', $newParentId)
             ->where('name', $newName)
             ->where('id', '!=', $folder->id)
@@ -198,13 +198,11 @@ class FolderController extends Controller
         ], 'Folder updated successfully.');
     }
 
-    /**
-     * Move folder (and nested contents) to Trash
-     */
     public function destroy(Request $request, string $uuid): JsonResponse
     {
         $user = $request->user();
         $folder = Folder::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -218,14 +216,12 @@ class FolderController extends Controller
         return $this->success(null, 'Folder moved to trash.');
     }
 
-    /**
-     * Restore a trashed folder
-     */
     public function restore(Request $request, string $uuid): JsonResponse
     {
         $user = $request->user();
         $folder = Folder::onlyTrashed()
             ->where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -247,14 +243,12 @@ class FolderController extends Controller
         ], 'Folder restored successfully.');
     }
 
-    /**
-     * Permanently delete a trashed folder & free storage quota
-     */
     public function forceDestroy(Request $request, string $uuid): JsonResponse
     {
         $user = $request->user();
         $folder = Folder::onlyTrashed()
             ->where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 

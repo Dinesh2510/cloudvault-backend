@@ -36,14 +36,11 @@ class FileController extends Controller
         ]);
     }
 
-    /**
-     * Upload any file (supports single or multi-file upload via 'file' or 'files[]')
-     */
     public function upload(Request $request): JsonResponse
     {
         $request->validate([
             'folder_id' => ['nullable', 'uuid'],
-            'file' => ['required_without:files', 'file', 'max:512000'], // up to 500MB per file
+            'file' => ['required_without:files', 'file', 'max:512000'],
             'files' => ['required_without:file', 'array', 'max:20'],
             'files.*' => ['file', 'max:512000'],
         ]);
@@ -53,6 +50,7 @@ class FileController extends Controller
 
         if ($request->filled('folder_id')) {
             $folder = Folder::where('user_id', $user->id)
+                ->where('is_vault', false)
                 ->where('uuid', $request->input('folder_id'))
                 ->first();
 
@@ -98,10 +96,8 @@ class FileController extends Controller
                 $directory = "users/{$user->uuid}/" . now()->format('Y/m');
                 $storedName = "{$fileUuid}.{$ext}";
 
-                // Stream directly to private storage (low RAM footprint)
                 $storageKey = Storage::disk('local')->putFileAs($directory, $uploaded, $storedName);
 
-                // Pre-generate cached thumbnail for raster images
                 $thumbnailKey = null;
                 if (str_starts_with(strtolower($mimeType), 'image/')) {
                     $thumbnailKey = $this->generateImageThumbnail($user->uuid, $fileUuid, $storageKey, $mimeType);
@@ -111,6 +107,7 @@ class FileController extends Controller
                     'uuid' => $fileUuid,
                     'user_id' => $user->id,
                     'folder_id' => $folder?->id,
+                    'is_vault' => false,
                     'original_name' => $originalName,
                     'storage_key' => $storageKey,
                     'thumbnail_key' => $thumbnailKey,
@@ -147,13 +144,11 @@ class FileController extends Controller
         ], count($savedRecords) > 1 ? 'Files uploaded successfully.' : 'File uploaded successfully.', 201);
     }
 
-    /**
-     * Serve lightweight cached thumbnail (auto-generates on first request for existing images)
-     */
     public function thumbnail(Request $request, string $uuid): StreamedResponse|JsonResponse
     {
         $user = $request->user();
         $file = File::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -161,7 +156,6 @@ class FileController extends Controller
             return $this->error('File not found.', 404);
         }
 
-        // Return existing cached thumbnail immediately
         if ($file->thumbnail_key && Storage::disk('local')->exists($file->thumbnail_key)) {
             return Storage::disk('local')->response(
                 $file->thumbnail_key,
@@ -174,7 +168,6 @@ class FileController extends Controller
             );
         }
 
-        // Lazy-generate & cache thumbnail for previously uploaded raster images
         if (str_starts_with(strtolower($file->mime_type), 'image/')) {
             $generatedKey = $this->generateImageThumbnail($user->uuid, $file->uuid, $file->storage_key, $file->mime_type);
             if ($generatedKey && Storage::disk('local')->exists($generatedKey)) {
@@ -192,16 +185,13 @@ class FileController extends Controller
             }
         }
 
-        // Fallback to inline preview stream (for videos / SVGs / unsupported formats)
         return $this->preview($request, $uuid);
     }
 
-    /**
-     * Stream inline preview (images, PDFs, videos/audio with HTTP Range support)
-     */
     public function preview(Request $request, string $uuid): StreamedResponse|JsonResponse
     {
         $file = File::where('user_id', $request->user()->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -220,13 +210,11 @@ class FileController extends Controller
         );
     }
 
-    /**
-     * Download file as attachment (streamed, supports resume)
-     */
     public function download(Request $request, string $uuid): StreamedResponse|JsonResponse
     {
         $user = $request->user();
         $file = File::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -245,9 +233,6 @@ class FileController extends Controller
         );
     }
 
-    /**
-     * Rename or Move a file to another folder (or Root with folder_id: null)
-     */
     public function update(Request $request, string $uuid): JsonResponse
     {
         $validated = $request->validate([
@@ -257,6 +242,7 @@ class FileController extends Controller
 
         $user = $request->user();
         $file = File::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -269,6 +255,7 @@ class FileController extends Controller
                 $file->folder_id = null;
             } else {
                 $targetFolder = Folder::where('user_id', $user->id)
+                    ->where('is_vault', false)
                     ->where('uuid', $validated['folder_id'])
                     ->first();
 
@@ -299,13 +286,11 @@ class FileController extends Controller
         ], 'File updated successfully.');
     }
 
-    /**
-     * Toggle Favorite status (Star / Unstar)
-     */
     public function toggleFavorite(Request $request, string $uuid): JsonResponse
     {
         $user = $request->user();
         $file = File::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -322,15 +307,14 @@ class FileController extends Controller
         ], $isFavorite ? 'Added to favorites.' : 'Removed from favorites.');
     }
 
-    /**
-     * List Favorites, Gallery Media (?category=image,video), Search, Extension, or Folder filter
-     */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
         $favoriteIds = $user->favoriteFiles()->pluck('files.id')->flip();
 
-        $query = File::with('folder')->where('user_id', $user->id);
+        $query = File::with('folder')
+            ->where('user_id', $user->id)
+            ->where('is_vault', false);
 
         if ($request->boolean('favorites')) {
             $query->whereIn('id', $favoriteIds->keys());
@@ -340,7 +324,10 @@ class FileController extends Controller
             if ($folderUuid === 'root') {
                 $query->whereNull('folder_id');
             } else {
-                $folder = Folder::where('user_id', $user->id)->where('uuid', $folderUuid)->first();
+                $folder = Folder::where('user_id', $user->id)
+                    ->where('is_vault', false)
+                    ->where('uuid', $folderUuid)
+                    ->first();
                 if ($folder) {
                     $query->where('folder_id', $folder->id);
                 }
@@ -358,7 +345,6 @@ class FileController extends Controller
             }
         }
 
-        // Supports single ('image') or comma-separated ('image,video') categories
         if ($categoryParam = strtolower(trim((string) $request->query('category', '')))) {
             $categories = array_filter(array_map('trim', explode(',', $categoryParam)));
             if (!empty($categories)) {
@@ -377,7 +363,6 @@ class FileController extends Controller
             }
         }
 
-        // Sorting
         match ($request->query('sort', 'newest')) {
             'name_asc' => $query->orderBy('original_name', 'asc'),
             'size_desc' => $query->orderBy('size_bytes', 'desc'),
@@ -398,9 +383,9 @@ class FileController extends Controller
             ],
         ];
 
-        // Optional: include user's folders when requested for My Files filter tabs
         if ($request->boolean('include_folders')) {
             $folders = Folder::where('user_id', $user->id)
+                ->where('is_vault', false)
                 ->orderBy('name', 'asc')
                 ->get()
                 ->map(fn (Folder $f) => $f->toApiArray());
@@ -410,13 +395,11 @@ class FileController extends Controller
         return $this->success($responseData);
     }
 
-    /**
-     * Move single file to Trash
-     */
     public function destroy(Request $request, string $uuid): JsonResponse
     {
         $user = $request->user();
         $file = File::where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -430,9 +413,6 @@ class FileController extends Controller
         return $this->success(null, 'File moved to trash.');
     }
 
-    /**
-     * Bulk move multiple selected files and/or folders to Trash in one request
-     */
     public function bulkTrash(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -456,12 +436,14 @@ class FileController extends Controller
         DB::transaction(function () use ($user, $fileIds, $folderIds, &$trashedFiles, &$trashedFolders) {
             if (!empty($fileIds)) {
                 $trashedFiles = File::where('user_id', $user->id)
+                    ->where('is_vault', false)
                     ->whereIn('uuid', $fileIds)
                     ->delete();
             }
 
             if (!empty($folderIds)) {
                 $folders = Folder::where('user_id', $user->id)
+                    ->where('is_vault', false)
                     ->whereIn('uuid', $folderIds)
                     ->get();
 
@@ -483,9 +465,6 @@ class FileController extends Controller
         ], 'Selected items moved to trash.');
     }
 
-    /**
-     * Bulk permanently delete multiple files and/or folders (active or trashed) and free storage quota
-     */
     public function bulkForceDelete(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -510,6 +489,7 @@ class FileController extends Controller
             if (!empty($fileIds)) {
                 $files = File::withTrashed()
                     ->where('user_id', $user->id)
+                    ->where('is_vault', false)
                     ->whereIn('uuid', $fileIds)
                     ->get();
 
@@ -522,6 +502,7 @@ class FileController extends Controller
             if (!empty($folderIds)) {
                 $folders = Folder::withTrashed()
                     ->where('user_id', $user->id)
+                    ->where('is_vault', false)
                     ->whereIn('uuid', $folderIds)
                     ->get();
 
@@ -548,9 +529,6 @@ class FileController extends Controller
         ], 'Selected items permanently deleted.');
     }
 
-    /**
-     * List all Trashed folders and files
-     */
     public function trash(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -558,6 +536,7 @@ class FileController extends Controller
         $folders = Folder::onlyTrashed()
             ->with('parent')
             ->where('user_id', $user->id)
+            ->where('is_vault', false)
             ->latest('deleted_at')
             ->get()
             ->map(fn (Folder $folder) => $folder->toApiArray());
@@ -565,6 +544,7 @@ class FileController extends Controller
         $files = File::onlyTrashed()
             ->with('folder')
             ->where('user_id', $user->id)
+            ->where('is_vault', false)
             ->latest('deleted_at')
             ->get()
             ->map(fn (File $file) => $file->toApiArray(false));
@@ -575,14 +555,12 @@ class FileController extends Controller
         ]);
     }
 
-    /**
-     * Restore a trashed file
-     */
     public function restore(Request $request, string $uuid): JsonResponse
     {
         $user = $request->user();
         $file = File::withTrashed()
             ->where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -605,14 +583,12 @@ class FileController extends Controller
         ], 'File restored successfully.');
     }
 
-    /**
-     * Permanently delete a trashed file from disk and free user quota
-     */
     public function forceDestroy(Request $request, string $uuid): JsonResponse
     {
         $user = $request->user();
         $file = File::withTrashed()
             ->where('user_id', $user->id)
+            ->where('is_vault', false)
             ->where('uuid', $uuid)
             ->first();
 
@@ -639,16 +615,13 @@ class FileController extends Controller
         ], 'File permanently deleted.');
     }
 
-    /**
-     * Get storage usage summary broken down by category (active + trash)
-     */
     public function storageSummary(Request $request): JsonResponse
     {
         $user = $request->user();
 
         $allFiles = File::withTrashed()
             ->where('user_id', $user->id)
-            ->get(['mime_type', 'extension', 'size_bytes', 'deleted_at']);
+            ->get(['mime_type', 'extension', 'size_bytes', 'deleted_at', 'is_vault']);
 
         $breakdown = [
             'image' => ['count' => 0, 'bytes' => 0],
@@ -657,6 +630,7 @@ class FileController extends Controller
             'document' => ['count' => 0, 'bytes' => 0],
             'archive' => ['count' => 0, 'bytes' => 0],
             'other' => ['count' => 0, 'bytes' => 0],
+            'vault' => ['count' => 0, 'bytes' => 0],
             'trash' => ['count' => 0, 'bytes' => 0],
         ];
 
@@ -664,6 +638,12 @@ class FileController extends Controller
             if ($file->deleted_at !== null) {
                 $breakdown['trash']['count']++;
                 $breakdown['trash']['bytes'] += $file->size_bytes;
+                continue;
+            }
+
+            if ($file->is_vault) {
+                $breakdown['vault']['count']++;
+                $breakdown['vault']['bytes'] += $file->size_bytes;
                 continue;
             }
 
@@ -684,9 +664,6 @@ class FileController extends Controller
         ]);
     }
 
-    /**
-     * Permanently delete all trashed files and folders and free storage quota
-     */
     public function emptyTrash(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -696,6 +673,7 @@ class FileController extends Controller
         DB::transaction(function () use ($user, &$freedBytes, &$deletedFilesCount) {
             $trashedFiles = File::onlyTrashed()
                 ->where('user_id', $user->id)
+                ->where('is_vault', false)
                 ->get();
 
             foreach ($trashedFiles as $file) {
@@ -705,6 +683,7 @@ class FileController extends Controller
 
             Folder::onlyTrashed()
                 ->where('user_id', $user->id)
+                ->where('is_vault', false)
                 ->forceDelete();
 
             if ($freedBytes > 0) {
@@ -725,9 +704,6 @@ class FileController extends Controller
         ], 'Trash emptied permanently.');
     }
 
-    /**
-     * Generate a 420px JPEG thumbnail using PHP GD (zero external dependencies)
-     */
     private function generateImageThumbnail(string $userUuid, string $fileUuid, string $storageKey, string $mimeType): ?string
     {
         if (!function_exists('imagecreatetruecolor')) {
@@ -751,7 +727,6 @@ class FileController extends Controller
             return null;
         }
 
-        // Fix camera EXIF orientation on JPEGs
         if (in_array(strtolower($mimeType), ['image/jpeg', 'image/jpg'], true) && function_exists('exif_read_data')) {
             $exif = @exif_read_data($sourcePath);
             $orientation = $exif['Orientation'] ?? 1;
@@ -776,7 +751,6 @@ class FileController extends Controller
         $newH = max(1, (int) round($origH * $scale));
 
         $thumb = imagecreatetruecolor($newW, $newH);
-        // White background for transparent PNGs/WebPs
         $white = imagecolorallocate($thumb, 255, 255, 255);
         imagefill($thumb, 0, 0, $white);
         imagecopyresampled($thumb, $image, 0, 0, 0, 0, $newW, $newH, $origW, $origH);
@@ -794,7 +768,7 @@ class FileController extends Controller
         return $saved ? $thumbKey : null;
     }
 
-        private function wipeFileFromDisk(File $file): int
+    private function wipeFileFromDisk(File $file): int
     {
         $freed = (int) $file->size_bytes;
 
@@ -821,7 +795,7 @@ class FileController extends Controller
     {
         File::where('folder_id', $folder->id)->delete();
 
-        $children = Folder::where('parent_id', $folder->id)->get();
+        $children = Folder::where('parent_folder_id', $folder->id)->get();
         foreach ($children as $child) {
             $this->trashFolderRecursive($child);
         }
@@ -839,7 +813,7 @@ class FileController extends Controller
             $deletedFilesCount++;
         }
 
-        $children = Folder::withTrashed()->where('parent_id', $folder->id)->get();
+        $children = Folder::withTrashed()->where('parent_folder_id', $folder->id)->get();
         foreach ($children as $child) {
             $freed += $this->forceDeleteFolderRecursive($child, $deletedFilesCount);
         }

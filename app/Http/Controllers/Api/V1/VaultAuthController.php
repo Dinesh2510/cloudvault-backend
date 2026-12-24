@@ -164,4 +164,71 @@ class VaultAuthController extends Controller
             'Vault PIN updated successfully.'
         );
     }
+
+    public function forgotPin(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $otp = str_pad((string) random_int(0, 999999), 6, "0", STR_PAD_LEFT);
+
+        Cache::put("vault_pin_reset_otp:{$user->id}", Hash::make($otp), now()->addMinutes(10));
+
+        try {
+            \Illuminate\Support\Facades\Mail::raw(
+                "Your CloudVault Personal Vault PIN reset code is: {$otp}\n\nThis code expires in 10 minutes.",
+                function ($message) use ($user) {
+                    $message->to($user->email)->subject("CloudVault Personal Vault PIN Reset Code");
+                }
+            );
+        } catch (\Throwable $e) {
+            return $this->error("Unable to send OTP email right now. Please try again.", 500);
+        }
+
+        return $this->success(null, "Verification code sent to {$user->email}.");
+    }
+
+
+    public function verifyResetOtp(Request $request): JsonResponse
+    {
+        $request->validate([
+            "otp" => ["required", "digits:6"],
+        ]);
+
+        $user = $request->user();
+        $cachedHash = Cache::get("vault_pin_reset_otp:{$user->id}");
+
+        if (!$cachedHash || !Hash::check($request->input("otp"), $cachedHash)) {
+            return $this->error("Invalid or expired verification code.", 422);
+        }
+
+        return $this->success(null, "Verification code confirmed.");
+    }
+
+    public function resetPin(Request $request): JsonResponse
+    {
+        $request->validate([
+            "otp" => ["required", "digits:6"],
+            "new_pin" => ["required", "digits:6"],
+        ]);
+
+        $user = $request->user();
+        $cachedHash = Cache::get("vault_pin_reset_otp:{$user->id}");
+
+        if (!$cachedHash || !Hash::check($request->input("otp"), $cachedHash)) {
+            return $this->error("Invalid or expired verification code.", 422);
+        }
+
+        Cache::forget("vault_pin_reset_otp:{$user->id}");
+
+        $user->forceFill([
+            "vault_pin_hash" => Hash::make($request->input("new_pin")),
+            "vault_failed_attempts" => 0,
+            "vault_locked_until" => null,
+            "vault_pin_updated_at" => now(),
+        ])->save();
+
+        return $this->success(
+            $this->issueVaultToken($user->id),
+            "Vault PIN reset successfully."
+        );
+    }
 }

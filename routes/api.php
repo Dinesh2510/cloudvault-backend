@@ -93,6 +93,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/unlock', [VaultAuthController::class, 'unlock']);
             Route::post('/lock', [VaultAuthController::class, 'lock']);
             Route::post('/change-pin', [VaultAuthController::class, 'changePin']);
+            Route::post('/forgot-pin', [VaultAuthController::class, 'forgotPin']);
+            Route::post('/verify-reset-otp', [VaultAuthController::class, 'verifyResetOtp']);
+            Route::post('/reset-pin', [VaultAuthController::class, 'resetPin']);
 
             Route::middleware('vault.unlocked')->group(function () {
                 // Vault Folders

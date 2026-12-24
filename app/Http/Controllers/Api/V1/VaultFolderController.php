@@ -68,7 +68,7 @@ class VaultFolderController extends Controller
             ->with('folder')
             ->where('is_vault', true)
             ->where('folder_id', $parentId)
-            ->orderBy('original_name')
+            ->orderByDesc('updated_at')->orderByDesc('id')
             ->get()
             ->map(fn ($file) => $file->toApiArray(false));
 

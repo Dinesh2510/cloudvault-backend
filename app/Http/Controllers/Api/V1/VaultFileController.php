@@ -83,7 +83,7 @@ class VaultFileController extends Controller
         match ($request->query('sort', 'newest')) {
             'name_asc' => $query->orderBy('original_name', 'asc'),
             'size_desc' => $query->orderBy('size_bytes', 'desc'),
-            default => $query->latest(),
+            default => $query->latest('updated_at'),
         };
 
         $perPage = min(100, max(10, (int) $request->query('per_page', 40)));

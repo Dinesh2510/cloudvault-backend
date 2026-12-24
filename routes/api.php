@@ -97,6 +97,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/verify-reset-otp', [VaultAuthController::class, 'verifyResetOtp']);
             Route::post('/reset-pin', [VaultAuthController::class, 'resetPin']);
 
+            Route::post('/files/move-in', [VaultFileController::class, 'moveToVault']);
+
             Route::middleware('vault.unlocked')->group(function () {
                 // Vault Folders
                 Route::get('/folders', [VaultFolderController::class, 'index']);
@@ -107,7 +109,6 @@ Route::prefix('v1')->group(function () {
                 // Vault Files
                 Route::get('/files', [VaultFileController::class, 'index']);
                 Route::post('/files/upload', [VaultFileController::class, 'upload']);
-                Route::post('/files/move-in', [VaultFileController::class, 'moveToVault']);
                 Route::post('/files/move-out', [VaultFileController::class, 'moveOutOfVault']);
                 Route::post('/files/bulk-delete', [VaultFileController::class, 'bulkDelete']);
                 Route::get('/files/{uuid}/thumbnail', [VaultFileController::class, 'thumbnail']);
